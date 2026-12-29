@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.claud_cybera.twa",
+        "sha256_cert_fingerprints": ["53:24:76:BC:FC:FF:FF:F4:95:99:DD:57:0E:EE:A6:2D:B4:B6:9C:45:54:5B:FB:5C:4C:32:4E:BC:8C:08:B1:42"]
+      }
+    }]
