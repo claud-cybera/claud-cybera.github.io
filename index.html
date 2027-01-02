@@ -147,7 +147,7 @@ function route(){
 const thisMonth=()=>new Date().getFullYear()===YEAR?new Date().getMonth():0;
 function nav(v){
  const side=$('side');side.textContent='';
- const extraItems=()=>{if(!ref)side.append(button('Profiles','',()=>showGate(true)));side.append(el('small','','Version 1.16'))};
+ const extraItems=()=>{if(!ref)side.append(button('Profiles','',()=>showGate(true)));side.append(el('small','','Version 1.18'))};
  for(const [text,hash,on] of [['Home','home',v==='home'],['My goals','goals',v==='goals'||v==='goal'],['Calendar','month-'+thisMonth(),v==='month'||v==='day'],['New goal','new',v==='new']]){
   const b=button(text,'',()=>{if(hash==='new')resetForm();go(hash)});if(on)b.setAttribute('aria-current','page');side.append(b)}
  if(window.PLUS)for(const [id,name] of PLUS.tools){const b=button(name,'',()=>go(id));if(v===id)b.setAttribute('aria-current','page');side.append(b)}

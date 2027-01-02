@@ -1,8 +1,8 @@
-const CACHE='resolutions-v11';
+const CACHE='resolutions-v13';
 const FILES=['./','index.html','manifest.json','icon-192.png','icon-512.png','extra.js','faith.js','world.js','events.js','games.js','rpg.js','camera.js'];
 // The recognition model is big, so it keeps its own cache across app updates.
 const MODELS='resolutions-models';
-const BIG=['https://cdn.jsdelivr.net/npm/@mediapipe/','https://huggingface.co/litert-community/MediaPipe-ObjectDetector-','https://storage.googleapis.com/mediapipe-tasks/','https://cdn.jsdelivr.net/npm/@tensorflow/','https://cdn.jsdelivr.net/npm/upscaler@','https://cdn.jsdelivr.net/npm/@upscalerjs/'];
+const BIG=['https://cdn.jsdelivr.net/npm/@mediapipe/','https://huggingface.co/litert-community/MediaPipe-ObjectDetector-','https://storage.googleapis.com/mediapipe-tasks/','https://cdn.jsdelivr.net/npm/@tensorflow/','https://cdn.jsdelivr.net/npm/upscaler@','https://cdn.jsdelivr.net/npm/@upscalerjs/','https://cdn.jsdelivr.net/npm/onnxruntime-web@','https://huggingface.co/jonathanst29/','https://huggingface.co/OwlMaster/'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==CACHE&&n!==MODELS).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
