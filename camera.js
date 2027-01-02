@@ -306,7 +306,7 @@ let root=null,ui={},stream=null,track=null,facing='environment',torch=false,zoom
 let worker=null,seq=0,waiting={},busy=false,shot=null,result=null,original=null,showOriginal=false,developing=false,again=false;
 
 const css=document.createElement('style');
-css.textContent=`.fcam{display:flex;flex-direction:column;gap:10px}.fcam-view{position:relative;background:#000;border-radius:16px;overflow:hidden;min-height:240px;display:flex;align-items:center;justify-content:center}.fcam-view video{width:100%;max-height:68vh;object-fit:contain;display:block}.fcam-marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fcam-marks rect{fill:none;stroke:#ffd60a;stroke-width:3}.fcam-marks text{fill:#fff;stroke:#000;stroke-width:4px;paint-order:stroke;font:600 18px system-ui,sans-serif}.fcam-say{position:absolute;left:0;right:0;bottom:12px;padding:0 14px;text-align:center;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}.fcam-say.big{bottom:40%;font-size:44px;font-weight:800}.fcam-row{display:flex;gap:8px;flex-wrap:wrap}.fcam-row>*{flex:1}.fcam .fcam-row button[aria-pressed=true]{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--onaccent)!important;font-weight:600}.fcam .shutter{min-height:64px;font-size:19px;flex:3}.fcam input[type=checkbox]{width:22px;height:22px;flex:none}.fcam input[type=range]{padding:0}.fcam label.line{flex-direction:row;justify-content:space-between;align-items:center;min-height:40px}.fcam label.file{display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:42px;cursor:pointer}.fcam label.file input{position:absolute;opacity:0;width:1px;height:1px}.fcam img{width:100%;border-radius:12px;display:block}.fcam .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fcam select{width:100%;min-width:0}.fcam summary{min-height:42px;cursor:pointer;font-weight:600}.fcam details>*{margin-bottom:8px}`;
+css.textContent=`.fcam{display:flex;flex-direction:column;gap:10px}.fcam-view{position:relative;background:#000;border-radius:16px;overflow:hidden;min-height:240px;display:flex;align-items:center;justify-content:center}.fcam-view video{width:100%;max-height:68vh;object-fit:contain;display:block}.fcam-marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fcam-marks rect{fill:none;stroke:#ffd60a;stroke-width:3}.fcam-marks text{fill:#fff;stroke:#000;stroke-width:4px;paint-order:stroke;font:600 18px system-ui,sans-serif}.fcam-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.fcam .fcam-grid button{padding:0;aspect-ratio:1;overflow:hidden}.fcam .fcam-grid img{width:100%;height:100%;object-fit:cover}.fcam-say{position:absolute;left:0;right:0;bottom:12px;padding:0 14px;text-align:center;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}.fcam-say.big{bottom:40%;font-size:44px;font-weight:800}.fcam-row{display:flex;gap:8px;flex-wrap:wrap}.fcam-row>*{flex:1}.fcam .fcam-row button[aria-pressed=true]{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--onaccent)!important;font-weight:600}.fcam .shutter{min-height:64px;font-size:19px;flex:3}.fcam input[type=checkbox]{width:22px;height:22px;flex:none}.fcam input[type=range]{padding:0}.fcam label.line{flex-direction:row;justify-content:space-between;align-items:center;min-height:40px}.fcam label.file{display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:42px;cursor:pointer}.fcam label.file input{position:absolute;opacity:0;width:1px;height:1px}.fcam img{width:100%;border-radius:12px;display:block}.fcam .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fcam select{width:100%;min-width:0}.fcam summary{min-height:42px;cursor:pointer;font-weight:600}.fcam details>*{margin-bottom:8px}`;
 document.head.append(css);
 
 function say(text,big){if(!ui.say)return;ui.say.textContent=text||'';ui.say.classList.toggle('big',!!big)}
@@ -409,7 +409,7 @@ async function process(frames,meta){
   if(!i){const b=await toBlob(cv,.92);if(original)URL.revokeObjectURL(original);original=URL.createObjectURL(b)}
   const d=x.getImageData(0,0,w,h).data;await call({t:'add',buf:d.buffer},[d.buffer]);
  }
- cv.width=cv.height=0;frames.length=0;shot=meta;await develop();
+ cv.width=cv.height=0;frames.length=0;meta.id='s'+Date.now();shot=meta;await develop();
 }
 async function develop(){
  if(!shot)return;if(developing){again=true;return}
@@ -426,6 +426,7 @@ async function develop(){
   if(result)URL.revokeObjectURL(result.url);
   result={blob,url:URL.createObjectURL(blob),name:`flagship-${d.getFullYear()}${two(d.getMonth()+1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.jpg`};
   ui.info.textContent=`${meta.label} · ${r.w}×${r.h} · ${r.frames>1?r.frames+' frames merged':'1 frame'}${r.frames>1?` · ${Math.round(r.moving*100)}% rejected as movement or blur`:''}`;
+  remember(meta.id,blob,result.name);
   showOriginal=false;ui.crops.textContent=ui.upsay.textContent='';picture();ui.result.hidden=false;say('Photo ready');describe(result.blob);
  }while(again&&shot)}
  finally{developing=false}
@@ -491,6 +492,7 @@ async function enhance(){
    const img=el('img');img.src=url;img.alt='Upscaled '+t.name;
    const keepIt=()=>{const l=document.createElement('a');l.href=url;l.download=photo.name.replace('.jpg',`-${t.name.replace(/\W+/g,'-')}-2x.png`);document.body.append(l);l.click();l.remove()};
    const save=button('Save '+t.name,'',keepIt);if(state().auto)keepIt();
+   await remember('u'+Date.now()+'-'+i,await(await fetch(url)).blob(),photo.name.replace('.jpg',`-${t.name.replace(/\W+/g,'-')}-2x.png`));
    ui.crops.append(img,el('p','pace',`${t.name} · ${a.w}×${a.h} → ${a.w*2}×${a.h*2}`),save);
    cv.width=cv.height=0;
   }
@@ -502,6 +504,42 @@ async function enhance(){
  }
  ui.skip.hidden=true;stopper=null;ui.sharp.disabled=false;lock(false);
 }
+
+// Gallery: every shot is kept on the phone (IndexedDB), separately for each profile.
+let gdb=null,shown=24,viewing=null,thumbs=[];
+function store(mode,run){
+ gdb=gdb||new Promise((ok,no)=>{const q=indexedDB.open('flagship-gallery',1);q.onupgradeneeded=()=>q.result.createObjectStore('shots',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>{gdb=null;no(q.error)}});
+ return gdb.then(db=>new Promise((ok,no)=>{const t=db.transaction('shots',mode),r=run(t.objectStore('shots'));t.oncomplete=()=>ok(r&&r.result);t.onabort=t.onerror=()=>no(t.error)}));
+}
+async function remember(id,blob,name){
+ try{
+  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');
+  cv.width=Math.max(1,Math.round(bmp.width*k));cv.height=Math.max(1,Math.round(bmp.height*k));cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);bmp.close();
+  const thumb=await toBlob(cv,.8),who=KEY;
+  await store('readwrite',s=>s.put({id,who,at:Date.now(),name,blob,thumb}));
+  await gallery();
+ }catch(e){if(ui.gnote)ui.gnote.textContent='Not added to the gallery (storage full or unavailable)'}
+}
+async function gallery(){
+ if(!ui.grid)return;
+ let all;try{all=(await store('readonly',s=>s.getAll())).filter(x=>x.who===KEY).sort((a,b)=>b.at-a.at)}catch(e){ui.gnote.textContent='Gallery unavailable';return}
+ thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs=[];ui.grid.textContent='';
+ for(const item of all.slice(0,shown)){
+  const b=button('','',()=>view(item),'Open '+item.name),img=el('img');img.alt='';img.loading='lazy';img.src=URL.createObjectURL(item.thumb);thumbs.push(img.src);b.append(img);ui.grid.append(b);
+ }
+ ui.gtitle.textContent=all.length?`Gallery (${all.length})`:'Gallery';ui.gnote.textContent=all.length?'':'No photos yet';ui.more.hidden=all.length<=shown;
+}
+function view(item){
+ closeView();viewing={item,url:URL.createObjectURL(item.blob)};
+ const img=el('img');img.src=viewing.url;img.alt=item.name;
+ const save=()=>{const a=document.createElement('a');a.href=viewing.url;a.download=item.name;document.body.append(a);a.click();a.remove()};
+ const row=el('div','fcam-row');row.append(button('Save to phone','primary',save));
+ const file=new File([item.blob],item.name,{type:item.blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[file]}))row.append(button('Share','',()=>navigator.share({files:[file]}).catch(()=>{})));
+ let sure=false;const del=button('Delete','',async()=>{if(!sure){sure=true;del.textContent='Delete for good?';return}await store('readwrite',s=>s.delete(item.id));closeView();gallery()});
+ row.append(del,button('Close','',closeView));ui.viewer.append(img,row);ui.viewer.scrollIntoView({block:'nearest'});
+}
+function closeView(){if(viewing)URL.revokeObjectURL(viewing.url);viewing=null;if(ui.viewer)ui.viewer.textContent=''}
 
 function looks(){
  const s=state(),sel=ui.look;sel.textContent='';
@@ -574,7 +612,11 @@ function build(){
  const auto=el('label','line'),ac=el('input');ac.type='checkbox';ac.checked=!!s.auto;ac.onchange=()=>{state().auto=ac.checked;save()};auto.append(el('span','','Auto-save shots'),ac);
  const other=div('block',el('strong','','Other sources'),file('Phone camera app (full resolution)','image/*',fromFile,facing),file('Process a gallery photo','image/*',fromFile),auto);
 
- root.append(div('fcam-view',v,marks,ui.say),div('fcam-row',ui.shutter,ui.flip,ui.torch),div('fcam-row',ui.open,ui.see),ui.found,modes,zl,options,upl,ui.result,configs,other,
+ ui.gtitle=el('strong','','Gallery');ui.gnote=el('p','pace');ui.grid=el('div','fcam-grid');ui.viewer=el('div','fcam');
+ ui.more=button('Show more','',()=>{shown+=24;gallery()});ui.more.hidden=true;
+ const shelf=div('block',ui.gtitle,ui.gnote,ui.viewer,ui.grid,ui.more);
+
+ root.append(div('fcam-view',v,marks,ui.say),div('fcam-row',ui.shutter,ui.flip,ui.torch),div('fcam-row',ui.open,ui.see),ui.found,modes,zl,options,upl,ui.result,shelf,configs,other,
   el('p','pace','Hold steady for burst modes. Photos stay on this phone.'));
 }
 
@@ -583,7 +625,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)close()});
 P.pages.camera=page=>{
  if(!root)build();
  page.append(button('← Home','',()=>go('home')),el('h2','','Flagship camera'),root);
- looks();if(stream)ui.video.play().catch(()=>{});
+ looks();closeView();gallery();if(stream)ui.video.play().catch(()=>{});
 };
 P.tools.push(['camera','Flagship camera']);
 })();

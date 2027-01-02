@@ -1,4 +1,4 @@
-const CACHE='resolutions-v10';
+const CACHE='resolutions-v11';
 const FILES=['./','index.html','manifest.json','icon-192.png','icon-512.png','extra.js','faith.js','world.js','events.js','games.js','rpg.js','camera.js'];
 // The recognition model is big, so it keeps its own cache across app updates.
 const MODELS='resolutions-models';
