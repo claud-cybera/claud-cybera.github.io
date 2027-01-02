@@ -67,9 +67,35 @@ function loadEngine(){
 }
 // name, Stockfish skill, search depth, nominal rating used for Elo
 const LEVELS=[['Beginner',0,1,800],['Easy',3,3,1100],['Medium',8,6,1500],['Hard',14,10,1900],['Maximum',20,15,2400]];
-const newGame=(level,youWhite)=>({s:startState(),level,youWhite,seen:{},over:null,unrated:false,last:null});
+// name, minutes, seconds added per move, rating pool
+const TIMES=[['No clock',0,0,'rapid'],['Bullet 1 min',1,0,'bullet'],['Bullet 2+1',2,1,'bullet'],['Blitz 3 min',3,0,'blitz'],['Blitz 3+2',3,2,'blitz'],['Blitz 5 min',5,0,'blitz'],['Rapid 10 min',10,0,'rapid'],['Rapid 15+10',15,10,'rapid'],['Rapid 30 min',30,0,'rapid']];
+const newGame=(level,youWhite,tc=6)=>({tc,ms:{w:TIMES[tc][1]*60000,b:TIMES[tc][1]*60000},s:startState(),level,youWhite,seen:{},over:null,unrated:false,last:null});
 let game=null,picked=null,promo='q';
-const myRating=()=>extra.elo||(extra.elo={r:1200,games:0,w:0,l:0,d:0});
+const pool=()=>game?TIMES[game.tc??0][3]:'rapid';
+const myRating=(k=pool())=>{const key=k==='rapid'?'elo':'elo_'+k;return extra[key]||(extra[key]={r:1200,games:0,w:0,l:0,d:0})};
+const timed=()=>game&&!game.over&&TIMES[game.tc??0][1]>0;
+const clockText=ms=>{const t=Math.max(0,ms)/1000;return t<20?t.toFixed(1):Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+let ticking=null,mark=0,moveTimer=null;
+const stopClock=()=>{clearInterval(ticking);ticking=null};
+// Take the time used off the side to move. Clocks start after White's first move.
+function charge(){
+ const now=Date.now(),used=now-mark;mark=now;
+ if(!timed()||!game.last||document.hidden)return;
+ const side=game.s.w?'w':'b';if(side!==(game.youWhite?'w':'b')&&engineState==='loading')return;
+ game.ms[side]-=used;
+ if(game.ms[side]<=0){game.ms[side]=0;const other=game.s.b.filter(p=>p!=='.'&&isW(p)!==game.s.w).length;finish(other>1?(game.s.w?'black':'white'):'draw');stopClock();thinking=false;clearTimeout(moveTimer);keepGame();drawChess()}
+}
+function paintClocks(){for(const side of['w','b']){const n=$('clk'+side);if(n)n.textContent=(side===(game.youWhite?'w':'b')?'You ':'Bot ')+clockText(game.ms[side])}}
+function startClock(){stopClock();mark=Date.now();if(timed())ticking=setInterval(()=>{if(!$('chess')){stopClock();return}charge();paintClocks()},200)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(game&&extra.chess)keepGame()}else mark=Date.now()});
+// Obvious moves are quick; open positions take longer. Never more than 5 seconds.
+function pause(g,m,moves){
+ if(moves.length===1)return 0;
+ const recapture=g.last&&m.t===g.last[1];
+ let t=recapture?300+Math.random()*500:g.s.full<5?300+Math.random()*900:600+Math.random()*Math.min(4400,moves.length*120);
+ if(TIMES[g.tc??0][1])t=Math.min(t,g.ms[g.s.w?'w':'b']/30);
+ return Math.min(5000,t);
+}
 const keepGame=()=>{extra.chess=game;save()};
 function finish(winner){
  const score=winner==='draw'?.5:(winner==='white')===game.youWhite?1:0,e=myRating();
@@ -80,32 +106,34 @@ function finish(winner){
  game.over+=`. Rating ${before} → ${e.r}`;
 }
 function apply(m){
+ charge();if(game.over)return;
+ const mover=game.s.w?'w':'b';if(timed()&&game.last)game.ms[mover]+=TIMES[game.tc][2]*1000;
  game.s=play(game.s,m);game.last=[m.f,m.t];const k=position(game.s);game.seen[k]=(game.seen[k]||0)+1;
- const r=result(game.s,game.seen);if(r)finish(r);keepGame();drawChess();
+ const r=result(game.s,game.seen);if(r){finish(r);stopClock()}keepGame();drawChess();
 }
 let thinking=false;
 function think(){
  if(!game||game.over||game.s.w===game.youWhite||thinking||route().v!=='chess')return;
  if(engineState==='off'){loadEngine();return}
  if(engineState==='loading')return;
- thinking=true;const g=game,moves=legal(g.s);
- const done=m=>{thinking=false;if(game!==g||g.over)return think();apply(m)};
- if(engineState==='failed'){g.unrated=true;const takes=moves.filter(m=>g.s.b[m.t]!=='.'),pool=takes.length?takes:moves;setTimeout(()=>done(pool[Math.floor(Math.random()*pool.length)]),400);return}
+ thinking=true;const g=game,moves=legal(g.s),began=Date.now();
+ const done=m=>{moveTimer=setTimeout(()=>{thinking=false;if(game!==g||g.over||route().v!=='chess')return think();apply(m)},Math.max(0,pause(g,m,moves)-(Date.now()-began)))};
+ if(engineState==='failed'){g.unrated=true;const takes=moves.filter(m=>g.s.b[m.t]!=='.'),pool=takes.length?takes:moves;done(pool[Math.floor(Math.random()*pool.length)]);return}
  const [,skill,depth]=LEVELS[g.level];
  waiting=best=>done(moves.find(m=>uci(m)===best)||moves[0]);
  engine.postMessage('setoption name Skill Level value '+skill);
  engine.postMessage('position fen '+fen(g.s));
- engine.postMessage('go depth '+depth+' movetime 2000');
+ engine.postMessage('go depth '+depth+' movetime '+Math.max(50,Math.min(moves.length===1?50:2000,TIMES[g.tc??0][1]?Math.round(g.ms[g.s.w?'w':'b']/40):2000)));
 }
 const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 function drawChess(){
  const box=$('chess');if(!box||!game)return;box.textContent='';
  const e=myRating(),lv=LEVELS[game.level];
- box.append(el('p','pace',`Your rating ${e.r} (${e.w} won, ${e.l} lost, ${e.d} drawn). Bot: ${lv[0]}, about ${lv[3]}.`));
+ box.append(el('p','pace',`Your ${pool()} rating ${e.r} (${e.w} won, ${e.l} lost, ${e.d} drawn). Bot: ${lv[0]}, about ${lv[3]}.`));
  const mine=!game.over&&game.s.w===game.youWhite,moves=mine?legal(game.s):[];
- const status=game.over||(mine?(inCheck(game.s,game.s.w)?'Check! Your move.':'Your move.'):engineState==='loading'?'Loading Stockfish…':'Bot is thinking…');
+ const status=game.over||(mine?(inCheck(game.s,game.s.w)?'Check!':'Your move.'):engineState==='loading'?'Loading engine…':'Thinking…');
  box.append(el('strong','',status));
- if(engineState==='failed')box.append(el('p','pace','Stockfish could not load, so a simple stand-in is playing. This game is not rated.'),button('Try Stockfish again','',()=>{engineState='off';think();drawChess()}));
+ if(engineState==='failed')box.append(el('p','pace','Stockfish unavailable · simple bot, unrated'),button('Try Stockfish again','',()=>{engineState='off';think();drawChess()}));
  const board=el('div','chessboard');
  for(let k=0;k<64;k++){
   const i=game.youWhite?k:63-k,p=game.s.b[i],dark=(i%8+Math.floor(i/8))%2;
@@ -118,31 +146,33 @@ function drawChess(){
   if(moves.some(x=>x.f===picked&&x.t===i))b.classList.add('hint');
   board.append(b);
  }
- box.append(board);
+ if(TIMES[game.tc??0][1]){const row=el('div','row');for(const side of game.youWhite?['b','w']:['w','b']){const n=el('strong','num');n.id='clk'+side;row.append(n)}box.append(row)}
+ box.append(board);paintClocks();
 }
 P.pages.chess=page=>{
  page.append(button('← Games','',()=>go('games')),el('h2','','Chess'));
- if(!game&&extra.chess&&extra.chess.s)game=JSON.parse(JSON.stringify(extra.chess));
+ if(!game&&extra.chess&&extra.chess.s){game=JSON.parse(JSON.stringify(extra.chess));if(game.tc===undefined){game.tc=0;game.ms={w:0,b:0}}}
+ const speed=el('select');TIMES.forEach((t,i)=>{const o=el('option','',t[0]);o.value=i;speed.append(o)});speed.value=game?game.tc:6;speed.setAttribute('aria-label','Time control');
  const level=el('select'),side=el('select'),pr=el('select');
  LEVELS.forEach((l,i)=>{const o=el('option','',`${l[0]} (~${l[3]})`);o.value=i;level.append(o)});level.value=game?game.level:1;level.setAttribute('aria-label','Bot level');
  for(const [v,t] of[['w','Play White'],['b','Play Black']]){const o=el('option','',t);o.value=v;side.append(o)}side.value=game&&!game.youWhite?'b':'w';side.setAttribute('aria-label','Your colour');
  for(const [v,t] of[['q','Promote to queen'],['r','Promote to rook'],['b','Promote to bishop'],['n','Promote to knight']]){const o=el('option','',t);o.value=v;pr.append(o)}pr.value=promo;pr.onchange=()=>promo=pr.value;pr.setAttribute('aria-label','Promotion');
  let sure=false;
  const fresh=button('New game','primary',()=>{
-  if(game&&!game.over&&game.last){if(!sure){sure=true;fresh.textContent='Tap again: this counts as a loss';return}finish(game.youWhite?'black':'white')}
-  thinking=false;waiting=null;if(engine&&engineState==='ready')engine.postMessage('stop');
-  game=newGame(Number(level.value),side.value==='w');picked=null;keepGame();sure=false;fresh.textContent='New game';drawChess();think()});
+  if(game&&!game.over&&game.last){if(!sure){sure=true;fresh.textContent='Resign? Counts as a loss';return}finish(game.youWhite?'black':'white')}
+  thinking=false;waiting=null;clearTimeout(moveTimer);if(engine&&engineState==='ready')engine.postMessage('stop');
+  game=newGame(Number(level.value),side.value==='w',Number(speed.value));picked=null;keepGame();sure=false;fresh.textContent='New game';drawChess();startClock();think()});
  const box=el('div');box.id='chess';
  const credit=el('a','pace','Engine: Stockfish.js, GPL v3');credit.href='https://github.com/nmrugg/stockfish.js';credit.target='_blank';credit.rel='noopener';
- page.append(level,side,pr,fresh,box,credit);
+ page.append(speed,level,side,pr,fresh,box,credit);
  if(!game){game=newGame(1,true);keepGame()}
- drawChess();think();
+ drawChess();startClock();think();
 };
 
 // ---- other games
 let timer=null;
 const stop=()=>{clearInterval(timer);timer=null};
-addEventListener('hashchange',()=>{stop();picked=null});
+addEventListener('hashchange',()=>{stop();picked=null;if(ticking){stopClock();if(game)keepGame()}clearTimeout(moveTimer);thinking=false;waiting=null});
 const best=(k,v,low)=>{const b=extra.best||(extra.best={});if(v!==undefined&&(b[k]===undefined||(low?v<b[k]:v>b[k]))){b[k]=v;save()}return b[k]};
 function screen(page,title,setup){page.append(button('← Games','',()=>go('games')),el('h2','',title));const info=el('p','pace'),grid=el('div'),again=button('New game','primary',()=>{stop();setup(info,grid)});page.append(info,grid,again);stop();setup(info,grid)}
 function cells(grid,n,size,label){grid.className='grid';grid.style.gridTemplateColumns=`repeat(${n},1fr)`;grid.textContent='';return Array.from({length:size},(_,i)=>{const b=button('','cell',()=>{},label+' '+(i+1));grid.append(b);return b})}
@@ -150,7 +180,7 @@ function swipe(node,move){let x,y;node.style.touchAction='none';node.onpointerdo
 function pad(grid,move){const row=el('div','row');for(const [d,t] of[['left','←'],['up','↑'],['down','↓'],['right','→']])row.append(button(t,'',()=>move(d),d));grid.after(row);return row}
 
 P.pages.tictactoe=page=>screen(page,'Tic-tac-toe',(info,grid)=>{
- const b=Array(9).fill(''),c=cells(grid,3,9,'Square');let over=false;info.textContent='You are X. Tap a square.';
+ const b=Array(9).fill(''),c=cells(grid,3,9,'Square');let over=false;info.textContent='Playing as X';
  const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
  const won=()=>{for(const l of lines)if(b[l[0]]&&l.every(i=>b[i]===b[l[0]]))return b[l[0]];return b.every(x=>x)?'draw':null};
  const score=me=>{const w=won();if(w)return w==='O'?1:w==='X'?-1:0;const s=b.map((x,i)=>{if(x)return null;b[i]=me?'O':'X';const v=score(!me);b[i]='';return v}).filter(v=>v!==null);return me?Math.max(...s):Math.min(...s)};
@@ -163,7 +193,7 @@ P.pages.tictactoe=page=>screen(page,'Tic-tac-toe',(info,grid)=>{
 P.pages.g2048=page=>{let row;screen(page,'2048',(info,grid)=>{
  if(row)row.remove();let b=Array(16).fill(0),score=0;const c=cells(grid,4,16,'Tile');
  const add=()=>{const f=b.map((v,i)=>v?-1:i).filter(i=>i>=0);if(f.length)b[f[Math.floor(Math.random()*f.length)]]=Math.random()<.9?2:4};
- const draw=()=>{c.forEach((x,i)=>x.textContent=b[i]||'');info.textContent=`Score ${score}. Best ${best('g2048',score)}. Swipe or use the arrows.`};
+ const draw=()=>{c.forEach((x,i)=>x.textContent=b[i]||'');info.textContent=`Score ${score} · Best ${best('g2048',score)}`};
  const move=d=>{let changed=false;for(let n=0;n<4;n++){const idx=[0,1,2,3].map(k=>d==='left'?n*4+k:d==='right'?n*4+3-k:d==='up'?k*4+n:(3-k)*4+n);
    const v=idx.map(i=>b[i]).filter(x=>x),out=[];for(let k=0;k<v.length;k++){if(v[k]===v[k+1]){out.push(v[k]*2);score+=v[k]*2;k++}else out.push(v[k])}
    idx.forEach((i,k)=>{if(b[i]!==(out[k]||0))changed=true;b[i]=out[k]||0})}
@@ -172,7 +202,7 @@ P.pages.g2048=page=>{let row;screen(page,'2048',(info,grid)=>{
 })};
 P.pages.memory=page=>screen(page,'Memory match',(info,grid)=>{
  const set=['🍎','🚲','⭐','🐟','🌙','🎈','🔑','🌵'],deck=[...set,...set].map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),c=cells(grid,4,16,'Card');
- let open=[],found=0,moves=0,lock=false;const low=best('memory',undefined,true);info.textContent='Find the pairs.'+(low?` Best: ${low} moves.`:'');
+ let open=[],found=0,moves=0,lock=false;const low=best('memory',undefined,true);info.textContent='Find the pairs'+(low?` Best: ${low} moves.`:'');
  c.forEach((btn,i)=>btn.onclick=()=>{if(lock||btn.textContent)return;btn.textContent=deck[i];open.push(i);if(open.length<2)return;moves++;const [a,b]=open;
   if(deck[a]===deck[b]){found++;open=[];info.textContent=found===8?`Done in ${moves} moves!`:`${found} of 8 pairs`;if(found===8)best('memory',moves,true)}
   else{lock=true;setTimeout(()=>{c[a].textContent=c[b].textContent='';open=[];lock=false},700)}});
@@ -190,26 +220,26 @@ P.pages.snake=page=>{let row;screen(page,'Snake',(info,grid)=>{
 })};
 P.pages.mines=page=>{let flagBtn;screen(page,'Minesweeper',(info,grid)=>{
  if(flagBtn)flagBtn.remove();const c=cells(grid,8,64,'Field'),mine=Array(64).fill(false),open=Array(64).fill(false);let placed=false,over=false,flag=false;
- const near=i=>K.map(([x,y])=>at(i,x,y)).filter(j=>j>=0),count=i=>near(i).filter(j=>mine[j]).length;info.textContent='10 mines. Your first tap is safe.';
+ const near=i=>K.map(([x,y])=>at(i,x,y)).filter(j=>j>=0),count=i=>near(i).filter(j=>mine[j]).length;info.textContent='10 mines · first tap is safe';
  flagBtn=button('Flag mode: off','',()=>{flag=!flag;flagBtn.textContent='Flag mode: '+(flag?'on':'off')});grid.after(flagBtn);
  const reveal=i=>{if(open[i]||c[i].textContent==='🚩')return;open[i]=true;const n=count(i);c[i].textContent=n||'';c[i].classList.add('open');if(!n)near(i).forEach(reveal)};
  c.forEach((btn,i)=>btn.onclick=()=>{if(over||open[i])return;if(flag){btn.textContent=btn.textContent?'':'🚩';return}if(btn.textContent)return;
   if(!placed){placed=true;let n=0;while(n<10){const j=Math.floor(Math.random()*64);if(j!==i&&!mine[j]){mine[j]=true;n++}}}
-  if(mine[i]){over=true;mine.forEach((m,j)=>{if(m)c[j].textContent='💣'});info.textContent='Boom. Try again.';return}
-  reveal(i);if(open.filter(x=>x).length===54){over=true;info.textContent='You cleared the field!'}});
+  if(mine[i]){over=true;mine.forEach((m,j)=>{if(m)c[j].textContent='💣'});info.textContent='Boom 💥';return}
+  reveal(i);if(open.filter(x=>x).length===54){over=true;info.textContent='Field cleared!'}});
 })};
 P.pages.simon=page=>screen(page,'Simon',(info,grid)=>{
  const c=cells(grid,2,4,'Pad'),colors=['#d9483b','#2e8b57','#2b6cb0','#d9a21b'],seq=[];let step=0,busy=true;
  c.forEach((b,i)=>{b.style.cssText=`background:${colors[i]}!important;min-height:110px;opacity:.5`;b.textContent=i+1});
  const flash=i=>{c[i].style.opacity=1;setTimeout(()=>c[i].style.opacity=.5,300)};
  const round=()=>{busy=true;step=0;seq.push(Math.floor(Math.random()*4));info.textContent=`Round ${seq.length}. Watch. Best ${best('simon')||0}.`;let k=0;stop();timer=setInterval(()=>{if(k<seq.length)flash(seq[k++]);else{stop();busy=false;info.textContent='Your turn.'}},600)};
- c.forEach((b,i)=>b.onclick=()=>{if(busy)return;flash(i);if(i!==seq[step]){busy=true;info.textContent=`Wrong one. You reached round ${seq.length}.`;return}if(++step===seq.length){best('simon',seq.length);busy=true;setTimeout(()=>{if(c[0].isConnected)round()},700)}});
+ c.forEach((b,i)=>b.onclick=()=>{if(busy)return;flash(i);if(i!==seq[step]){busy=true;info.textContent=`Missed at round ${seq.length}`;return}if(++step===seq.length){best('simon',seq.length);busy=true;setTimeout(()=>{if(c[0].isConnected)round()},700)}});
  setTimeout(()=>{if(c[0].isConnected&&!seq.length)round()},600);
 });
 
 const GAMES=[['chess','Chess'],['tictactoe','Tic-tac-toe'],['g2048','2048'],['memory','Memory match'],['snake','Snake'],['mines','Minesweeper'],['simon','Simon']];
 P.pages.games=page=>{
- page.append(button('← Home','',()=>go('home')),el('h2','','Mini games'),el('p','pace','Your chess rating: '+myRating().r));
+ page.append(button('← Home','',()=>go('home')),el('h2','','Mini games'),el('p','pace',`Chess ratings: bullet ${myRating('bullet').r}, blitz ${myRating('blitz').r}, rapid ${myRating('rapid').r}`));
  const g=el('div','duo');for(const [id,name] of GAMES)g.append(button(name,'',()=>go(id)));page.append(g);
 };
 P.tools.push(['games','Mini games']);

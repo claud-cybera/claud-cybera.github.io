@@ -26,7 +26,7 @@ P.pages.events=page=>{
  page.append(button('← Home','',()=>go('home')),el('h2','','Special events'));
  const s=el('select');s.setAttribute('aria-label','Event year');for(let y=2027;y<=2056;y++){const o=el('option','',String(y));o.value=y;s.append(o)}s.value=year;s.onchange=()=>{year=Number(s.value);render()};page.append(s);
  for(const e of events(year)){const b=el('div','block');b.append(el('strong','',e.name),el('span','num',show(e.t)));page.append(b)}
- page.append(el('p','pace','Religious dates marked estimate can differ from the official announcement. Eclipses are global, so many are not visible from Indonesia. Eclipse predictions by Fred Espenak, NASA GSFC, up to 2050.'));
+ page.append(el('p','pace','“Estimate” dates can shift with official announcements. Many eclipses aren’t visible from Indonesia. Eclipse data: Fred Espenak, NASA GSFC (to 2050).'));
 };
 const home=P.home;
 P.home=h=>{home(h);const now=todayUTC(),y=Math.max(2027,new Date().getFullYear()),n=[...events(y),...events(y+1)].find(e=>e.t>=now);

@@ -36,7 +36,7 @@ function apply(){
  css.textContent=`.goal,.block,#home .wide,#home .small{border-radius:${Number(s.radius)||0}px}#side{overflow-y:auto}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}select{color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}input[type=color]{height:44px;padding:4px}`;
  let photo=null;try{photo=localStorage.getItem(bgKey())}catch(e){}
  document.body.style.backgroundImage=photo&&photo.startsWith('data:image/')?`linear-gradient(color-mix(in srgb,var(--bg) 70%,transparent),color-mix(in srgb,var(--bg) 70%,transparent)),url("${photo}")`:'';
- document.body.style.backgroundSize='cover';document.body.style.backgroundAttachment='fixed';
+ document.body.style.backgroundSize='cover';
  document.querySelector('header h1').textContent=s.title||'2027';
 }
 function light(hex){const n=parseInt(hex.slice(1),16);return ((n>>16)*299+((n>>8)&255)*587+(n&255)*114)/1000>140}
@@ -47,12 +47,12 @@ custom(page){
  head(page,'Customize');const s=style(),set=(k,v)=>{s[k]=v;changed()};
  block(page,el('strong','','Look'),choose('Theme',Object.keys(THEMES),s.theme,v=>{s.colors=null;set('theme',v)}),choose('Font',Object.keys(FONTS),s.font,v=>set('font',v)),slider('Text size',13,22,s.size,v=>set('size',v)),slider('Corner roundness',0,32,s.radius,v=>set('radius',v)));
  const colors=currentColors();
- block(page,el('strong','','Your own colours'),...colors.map((c,i)=>{const l=el('label'),x=el('input');x.type='color';x.value=c;x.onchange=()=>{const n=currentColors();n[i]=x.value;set('colors',n)};l.append(el('span','',COLOR_NAMES[i]),x);return l}),button('Reset colours','',()=>set('colors',null)));
+ block(page,el('strong','','Custom colours'),...colors.map((c,i)=>{const l=el('label'),x=el('input');x.type='color';x.value=c;x.onchange=()=>{const n=currentColors();n[i]=x.value;set('colors',n)};l.append(el('span','',COLOR_NAMES[i]),x);return l}),button('Reset colours','',()=>set('colors',null)));
  const pick=el('input');pick.type='file';pick.accept='image/*';pick.setAttribute('aria-label','Background photo');
- pick.onchange=async()=>{try{localStorage.setItem(bgKey(),await shrink(pick.files[0],900,.6));render()}catch(e){$('status').textContent='That photo could not be saved. Try a smaller one.'}};
+ pick.onchange=async()=>{try{localStorage.setItem(bgKey(),await shrink(pick.files[0],900,.6));render()}catch(e){$('status').textContent='Photo too large to save'}};
  block(page,el('strong','','Background photo'),pick,button('Remove photo','',()=>{try{localStorage.removeItem(bgKey())}catch(e){}render()}));
- const t=el('input'),g=el('input');t.value=s.title;t.maxLength=14;t.setAttribute('aria-label','Big title');g.value=s.tagline;g.maxLength=60;g.placeholder='Your own motto';g.setAttribute('aria-label','Motto');
- block(page,el('strong','','Words on the home page'),t,g,button('Save words','primary',()=>{s.title=t.value.trim()||'2027';set('tagline',g.value.trim())}));
+ const t=el('input'),g=el('input');t.value=s.title;t.maxLength=14;t.setAttribute('aria-label','Big title');g.value=s.tagline;g.maxLength=60;g.placeholder='Motto';g.setAttribute('aria-label','Motto');
+ block(page,el('strong','','Home page text'),t,g,button('Save','primary',()=>{s.title=t.value.trim()||'2027';set('tagline',g.value.trim())}));
  block(page,el('strong','','Show on home'),...HOME.map(([id,name])=>{const l=el('label'),c=el('input');c.type='checkbox';c.checked=!s.hidden.includes(id);c.onchange=()=>set('hidden',c.checked?s.hidden.filter(x=>x!==id):[...s.hidden,id]);l.append(el('span','',name),c);return l}));
  block(page,button('Reset the whole look','',()=>{delete extra.style;try{localStorage.removeItem(bgKey())}catch(e){}changed()}));
 },
@@ -71,18 +71,18 @@ habits(page){
 journal(page){
  head(page,'Journal and mood');const j=extra.journal||(extra.journal={}),today=j[day()]||{mood:'',text:''};
  const keep=()=>{extra.journal[day()]=today;save()};
- const t=el('textarea');t.rows=6;t.value=today.text;t.placeholder='How was today?';t.setAttribute('aria-label','Journal entry');t.oninput=()=>{today.text=t.value;keep()};
+ const t=el('textarea');t.rows=6;t.value=today.text;t.placeholder='Today…';t.setAttribute('aria-label','Journal entry');t.oninput=()=>{today.text=t.value;keep()};
  block(page,choose('Mood',['','Great','Good','Okay','Low','Rough'],today.mood,v=>{today.mood=v;keep()}),t);
  for(const k of Object.keys(j).filter(k=>k!==day()).sort().reverse().slice(0,30))block(page,el('strong','',k+(j[k].mood?' · '+j[k].mood:'')),el('span','',j[k].text));
 },
 timer(page){
  head(page,'Focus timer');const out=el('p','big',clock());out.id='clock';
  const row=el('div','row');for(const m of [5,15,25,50])row.append(button(m+' min','',()=>startTimer(m)));
- block(page,out,row,button('Stop','',()=>{endsAt=0;clearInterval(tick);render()}),el('p','pace',`Focus minutes finished: ${extra.focus||0}. Keep the app open while it runs.`));
+ block(page,out,row,button('Stop','',()=>{endsAt=0;clearInterval(tick);render()}),el('p','pace',`${extra.focus||0} focus minutes so far · keep the app open`));
 },
 breathe(page){
  head(page,'Breathing');const word=el('p','big','Ready');word.id='breath';
- block(page,word,button('Start','primary',()=>{clearInterval(breath);let n=0;const step=()=>{const w=$('breath');if(!w){clearInterval(breath);return}w.textContent=['Breathe in','Hold','Breathe out'][n++%3]};step();breath=setInterval(step,4000)}),button('Stop','',()=>{clearInterval(breath);word.textContent='Ready'}),el('p','pace','Four seconds each. Stop if you feel dizzy.'));
+ block(page,word,button('Start','primary',()=>{clearInterval(breath);let n=0;const step=()=>{const w=$('breath');if(!w){clearInterval(breath);return}w.textContent=['Breathe in','Hold','Breathe out'][n++%3]};step();breath=setInterval(step,4000)}),button('Stop','',()=>{clearInterval(breath);word.textContent='Ready'}),el('p','pace','4 seconds each · stop if dizzy'));
 },
 countdown(page){
  head(page,'Countdowns');const items=list('events'),n=input('evname','Event name'),d=input('evdate','Date','date');
@@ -93,7 +93,7 @@ countdown(page){
 picker(page){
  head(page,'Decision picker');const t=el('textarea');t.rows=5;t.placeholder='One choice per line';t.setAttribute('aria-label','Choices');t.value=drafts.pick||'';t.oninput=()=>drafts.pick=t.value;
  const out=el('p','big','?');
- block(page,t,button('Pick one','primary',()=>{let c=t.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!c.length)c=goals.filter(g=>g.count<g.target).map(g=>g.name);out.textContent=c.length?c[Math.floor(Math.random()*c.length)]:'Nothing to pick'}),out,el('p','pace','Leave the box empty to pick one of your unfinished goals.'));
+ block(page,t,button('Pick one','primary',()=>{let c=t.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!c.length)c=goals.filter(g=>g.count<g.target).map(g=>g.name);out.textContent=c.length?c[Math.floor(Math.random()*c.length)]:'Nothing to pick'}),out,el('p','pace','Empty box picks from unfinished goals'));
 },
 stats(page){
  head(page,'Stats and badges');
@@ -103,19 +103,19 @@ stats(page){
  block(page,el('strong','','Badges'),...badges.map(([n,ok])=>el('span','',(ok?'🏅 ':'🔒 ')+n)));
 },
 backup(page){
- head(page,'Backup');const text=el('textarea');text.rows=5;text.setAttribute('aria-label','Backup text');text.placeholder='Backup text appears here, or paste one to restore';
+ head(page,'Backup');const text=el('textarea');text.rows=5;text.setAttribute('aria-label','Backup text');text.placeholder='Backup text';
  const pack=()=>JSON.stringify({goals,extra});
  const file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Choose a backup file');file.onchange=async()=>{text.value=await file.files[0].text()};
  let sure=false;const restore=button('Restore from text','',()=>{
-  let d;try{d=JSON.parse(text.value);if(!Array.isArray(d.goals)||!d.goals.every(g=>g&&g.id&&g.name&&g.target>0))throw 0}catch(e){$('status').textContent='That is not a valid backup.';return}
-  if(!sure){sure=true;restore.textContent='Tap again to replace this profile';return}
+  let d;try{d=JSON.parse(text.value);if(!Array.isArray(d.goals)||!d.goals.every(g=>g&&g.id&&g.name&&g.target>0))throw 0}catch(e){$('status').textContent='Not a valid backup';return}
+  if(!sure){sure=true;restore.textContent='Replace this profile?';return}
   goals=d.goals;extra={...freshExtra(),...d.extra};changed()});
- block(page,button('Download backup file','primary',()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([pack()],{type:'application/json'}));a.download='resolutions-backup.json';a.click()}),button('Show backup text','',()=>{text.value=pack()}),file,text,restore,el('p','pace','Photos are not included.'));
+ block(page,button('Download backup file','primary',()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([pack()],{type:'application/json'}));a.download='resolutions-backup.json';a.click()}),button('Show backup text','',()=>{text.value=pack()}),file,text,restore,el('p','pace','Photos not included'));
 }};
 
 let endsAt=0,minutes=0,tick=null,breath=null;
 const clock=()=>{const s=Math.max(0,Math.round((endsAt-Date.now())/1000));return endsAt?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'0:00'};
-function startTimer(m){minutes=m;endsAt=Date.now()+m*60000;clearInterval(tick);tick=setInterval(()=>{const o=$('clock');if(o)o.textContent=clock();if(Date.now()>=endsAt){clearInterval(tick);endsAt=0;extra.focus=(extra.focus||0)+minutes;if(navigator.vibrate)navigator.vibrate([300,150,300]);save();$('status').textContent='Focus time is up. Nice work.';if(o)o.textContent='Done!'}},500);const o=$('clock');if(o)o.textContent=clock()}
+function startTimer(m){minutes=m;endsAt=Date.now()+m*60000;clearInterval(tick);tick=setInterval(()=>{const o=$('clock');if(o)o.textContent=clock();if(Date.now()>=endsAt){clearInterval(tick);endsAt=0;extra.focus=(extra.focus||0)+minutes;if(navigator.vibrate)navigator.vibrate([300,150,300]);save();$('status').textContent='Time’s up, nice work';if(o)o.textContent='Done!'}},500);const o=$('clock');if(o)o.textContent=clock()}
 
 function home(h){
  const s=style(),off=id=>s.hidden.includes(id);

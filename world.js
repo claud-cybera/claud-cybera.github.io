@@ -1,12 +1,14 @@
 // Version 1.05: countries, headlines and Indonesian language.
 (()=>{
 const P=window.PLUS;
+const countryCache={};
 function countries(){
- let names;try{names=new Intl.DisplayNames([extra.lang==='id'?'id':'en'],{type:'region',fallback:'none'})}catch(e){return[['ID','Indonesia']]}
+ const lang=extra.lang==='id'?'id':'en';if(countryCache[lang])return countryCache[lang];
+ let names;try{names=new Intl.DisplayNames([lang],{type:'region',fallback:'none'})}catch(e){return[['ID','Indonesia']]}
  const skip=['EU','EZ','UN','XA','XB','ZZ','AC','CP','CQ','DG','EA','IC','TA','BU','CS','DD','FX','NT','SU','TP','YD','YU','ZR','AN','DY','HV','NH','RH','UK','VD','QO'],out=[];
  const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
  for(const a of A)for(const b of A){const c=a+b;if(skip.includes(c))continue;const n=names.of(c);if(n)out.push([c,n])}
- return out.sort((x,y)=>x[1].localeCompare(y[1]));
+ return countryCache[lang]=out.sort((x,y)=>x[1].localeCompare(y[1]));
 }
 const FEEDS={'detik (Indonesia)':'https://news.detik.com/berita/rss','BBC Indonesia':'https://feeds.bbci.co.uk/indonesia/rss.xml','BBC World (English)':'https://feeds.bbci.co.uk/news/world/rss.xml'};
 let feed='detik (Indonesia)',news=null,loading=false;
@@ -26,7 +28,7 @@ P.pages.news=page=>{
  const s=el('select');s.setAttribute('aria-label','News source');for(const k in FEEDS){const o=el('option','',k);o.value=k;s.append(o)}s.value=feed;s.onchange=()=>{feed=s.value;news=null;render()};
  page.append(s,button('Refresh','',()=>{news=null;render()}));
  if(!news){if(!loading)load();page.append(el('p','pace','Loading headlines…'));return}
- if(news.failed)page.append(el('p','pace',news.items.length?`Could not refresh. Showing saved headlines from ${news.at}.`:'Could not load headlines. Check your connection.'));
+ if(news.failed)page.append(el('p','pace',news.items.length?`Offline · headlines from ${news.at}`:'No headlines. Check the connection.'));
  for(const n of news.items){const a=el('a','block',n.title);if(/^https:\/\//.test(n.link)){a.href=n.link;a.target='_blank';a.rel='noopener'}a.style.color='inherit';page.append(a)}
 };
 P.pages.world=page=>{
@@ -35,10 +37,10 @@ P.pages.world=page=>{
  const all=countries();
  make('Country for holidays',all,extra.country||'ID',v=>{extra.country=v;changed()});
  make('Language',[['en','English'],['id','Bahasa Indonesia']],extra.lang||'en',async v=>{extra.lang=v;await save();location.reload()});
- page.append(el('p','pace',`${all.length} countries and territories listed. Holidays show on the calendar for those the holiday service covers.`),button('Open the calendar','primary',()=>go('month-'+thisMonth())));
+ page.append(el('p','pace',`${all.length} countries · holidays where available`),button('Open the calendar','primary',()=>go('month-'+thisMonth())));
 };
 P.tools.push(['news','News'],['world','Country and language']);
-const ID={'☰ Menu':'☰ Menu','Home':'Beranda','My goals':'Target saya','Calendar':'Kalender','Create a goal':'Buat target','Profiles':'Profil','Start tracking my goals':'Mulai lacak target','Create my own goal':'Buat target sendiri','Open the calendar':'Buka kalender','Pick how you want to begin your year.':'Pilih cara memulai tahunmu.','Prayer reminder':'Pengingat ibadah','Track workout':'Catat olahraga','Count reps':'Hitung repetisi','Water':'Air minum','Tap to add one':'Ketuk untuk tambah','Money saved':'Uang tersimpan','Tap to add a savings goal':'Ketuk untuk buat target tabungan','Customize':'Sesuaikan','To-do list':'Daftar tugas','Habit streaks':'Kebiasaan harian','Journal and mood':'Jurnal dan suasana hati','Focus timer':'Timer fokus','Breathing':'Latihan napas','Countdowns':'Hitung mundur','Decision picker':'Pemilih keputusan','Stats and badges':'Statistik dan lencana','Backup':'Cadangan','Prayer setup':'Atur ibadah','News':'Berita','Country and language':'Negara dan bahasa','← Home':'← Beranda','View':'Lihat','Edit':'Ubah','Delete':'Hapus','+1 done':'+1 selesai','Add goal':'Tambah target','Save changes':'Simpan','Cancel':'Batal','Add your own goal':'Tambah target sendiri','Goal':'Target','Target number':'Jumlah target','Counted in':'Satuan','Submit as done':'Kirim sebagai selesai','Refresh':'Muat ulang','Add money':'Tambah uang','Take out':'Ambil','Savings goals':'Target tabungan'};
+const ID={'☰ Menu':'☰ Menu','Home':'Beranda','My goals':'Target saya','Calendar':'Kalender','New goal':'Target baru','Profiles':'Profil','What’s the plan for this year?':'Apa rencana tahun ini?','Prayer reminder':'Pengingat ibadah','Track workout':'Catat olahraga','Count reps':'Hitung repetisi','Water':'Air minum','None yet':'Belum ada','Money saved':'Uang tersimpan','No savings goal yet':'Belum ada target tabungan','Customize':'Sesuaikan','To-do list':'Daftar tugas','Habit streaks':'Kebiasaan harian','Journal and mood':'Jurnal dan suasana hati','Focus timer':'Timer fokus','Breathing':'Latihan napas','Countdowns':'Hitung mundur','Decision picker':'Pemilih keputusan','Stats and badges':'Statistik dan lencana','Backup':'Cadangan','Prayer setup':'Atur ibadah','News':'Berita','Country and language':'Negara dan bahasa','← Home':'← Beranda','View':'Lihat','Edit':'Ubah','Delete':'Hapus','+1 done':'+1 selesai','Add goal':'Tambah target','Save changes':'Simpan','Cancel':'Batal','Goal':'Target','Target number':'Jumlah target','Counted in':'Satuan','Submit as done':'Kirim sebagai selesai','Refresh':'Muat ulang','Add money':'Tambah uang','Take out':'Ambil','Savings goals':'Target tabungan'};
 function translate(root){
  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
  while((n=w.nextNode())){const t=n.nodeValue.trim();if(Object.hasOwn(ID,t)&&ID[t]!==t&&!n.parentElement.closest('textarea,script,style,h2.user'))n.nodeValue=n.nodeValue.replace(t,ID[t])}
